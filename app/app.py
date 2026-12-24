@@ -6,10 +6,20 @@ from pathlib import Path
 
 project_dir = Path(__file__).resolve().parent.parent
 
+NAIVE = "Naive Baseline (Previous Price)"
+LINEAR = "Linear Regression"
+TREE = "Decision Tree (Change Model)"
+MODEL_OPTIONS = [NAIVE, LINEAR, TREE]
+
 
 @st.cache_resource
-def load_model():
-    return joblib.load(project_dir / "models" / "final_linear_regression.joblib")
+def load_models():
+    models_dir = project_dir / "models"
+    files = {
+        LINEAR: models_dir / "final_linear_regression.joblib",
+        TREE: models_dir / "final_decision_tree_change.joblib",
+    }
+    return {name: joblib.load(path) for name, path in files.items() if path.exists()}
 
 
 @st.cache_data
@@ -46,7 +56,7 @@ def build_feature_row(commodity, unit, prices, last_date, forecast_date):
     return pd.DataFrame([row])[feature_columns]
 
 
-def forecast_next_days(pipeline, commodity, unit, prices, last_date, days=7):
+def forecast_next_days(model_name, models, commodity, unit, prices, last_date, days=7):
     prices = list(prices)
     current_last_date = last_date
     results = []
@@ -56,7 +66,17 @@ def forecast_next_days(pipeline, commodity, unit, prices, last_date, days=7):
         row = build_feature_row(
             commodity, unit, prices, current_last_date, forecast_date
         )
-        pred = max(pipeline.predict(row)[0], 0)
+        previous_price = row["Previous_Average"].iloc[0]
+
+        if model_name == NAIVE:
+            pred = previous_price
+        elif model_name == LINEAR:
+            pred = models[LINEAR].predict(row)[0]
+        else:
+            # Decision Tree predicts the CHANGE from the previous price
+            pred = previous_price + models[TREE].predict(row)[0]
+
+        pred = max(pred, 0)  # a market price cannot be negative
 
         results.append({"Date": forecast_date, "Predicted_Average": round(pred, 2)})
         prices.append(pred)
@@ -68,10 +88,19 @@ def forecast_next_days(pipeline, commodity, unit, prices, last_date, days=7):
 # ---------------- Page ----------------
 st.title("Kalimati Market Price Prediction")
 
-model = load_model()
+models = load_models()
 history = load_history()
 
 commodity = st.selectbox("Select a commodity", sorted(history["Commodity"].unique()))
+
+model_choice = st.selectbox("Select Forecasting Model", MODEL_OPTIONS, index=1)
+
+if model_choice != NAIVE and model_choice not in models:
+    st.error(
+        f"The saved file for '{model_choice}' was not found in the models folder. "
+        "Please save the model from the notebook first."
+    )
+    st.stop()
 
 commodity_history = history[history["Commodity"] == commodity].sort_values("Date")
 last_date = commodity_history["Date"].max()
@@ -85,7 +114,6 @@ latest = commodity_history.tail(7)[["Date", "Average"]].copy()
 latest["Date"] = latest["Date"].dt.date
 st.dataframe(latest, hide_index=True)
 
-# ---- NEW: do not forecast commodities without recent records ----
 if (dataset_end - last_date).days > 7:
     st.warning(
         f"No forecast is shown for this commodity. Its last record is {last_date.date()}, "
@@ -93,16 +121,19 @@ if (dataset_end - last_date).days > 7:
         "The forecast was only tested on commodities with recent records."
     )
     st.stop()
-# -----------------------------------------------------------------
 
 st.subheader("Predicted prices for the next 7 days")
+st.write(f"**Selected model:** {model_choice}")
 st.caption(
     f"Forecast starts the day after the last recorded date ({last_date.date()})."
 )
 
 prices = commodity_history["Average"].tolist()
-forecast = forecast_next_days(model, commodity, unit, prices, last_date)
+forecast_raw = forecast_next_days(
+    model_choice, models, commodity, unit, prices, last_date
+)
 
+forecast = forecast_raw.copy()
 forecast["Day"] = forecast["Date"].dt.day_name()
 forecast["Date"] = forecast["Date"].dt.date
 forecast = forecast.rename(
@@ -113,19 +144,23 @@ st.dataframe(
     forecast[["Date", "Day", f"Predicted price (per {unit})"]], hide_index=True
 )
 
-st.subheader("Recorded and predicted prices")
-
-chart_forecast = forecast_next_days(model, commodity, unit, prices, last_date)
-
+st.subheader(f"Recorded and predicted prices - {model_choice}")
 recorded = commodity_history.tail(14).set_index("Date")["Average"].rename("Recorded")
-predicted = chart_forecast.set_index("Date")["Predicted_Average"].rename("Predicted")
+predicted = forecast_raw.set_index("Date")["Predicted_Average"].rename("Predicted")
 predicted.loc[last_date] = recorded.iloc[-1]
 
 chart_df = pd.concat([recorded, predicted.sort_index()], axis=1)
 st.line_chart(chart_df)
 
-st.info(
-    "These are estimates from a Linear Regression model trained on historical Kalimati "
-    "prices (2013 to 2023). In tests on past dates, the average error across all commodities "
-    "was about Rs 6.5 for day 1 and about Rs 17 for day 7. Sudden price changes cannot be predicted."
-)
+if model_choice == NAIVE:
+    st.info(
+        "The Naive Baseline repeats the latest recorded price for all seven days. "
+        "It is a simple reference, not a trained model. Actual prices may differ, "
+        "especially when market conditions change suddenly."
+    )
+else:
+    st.info(
+        f"These forecasts are estimates produced by the selected model ({model_choice}), trained on "
+        "historical Kalimati market prices. Actual prices may differ, especially when "
+        "market conditions change suddenly."
+    )
