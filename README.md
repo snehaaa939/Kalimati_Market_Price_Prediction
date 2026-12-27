@@ -38,6 +38,12 @@ Two original CSV files were combined:
 Combined dataset: 280,939 rows, 136 commodities, from 2013-06-16 to 2023-09-28.
 135 invalid records (all Asparagus: zero or negative prices, or an inconsistent Minimum/Maximum/Average) were removed, leaving **280,804 rows**. Missing dates are never filled with invented prices.
 
+## Exploratory Data Analysis
+
+Prices follow a repeating pattern during the year and also rise over time. For example, the monthly average price of Tomato Big (Nepali) goes up and down every year, and its peaks are higher in recent years. This is why calendar features (`Year`, `Month`, `DayOfWeek`) and recent price history are used as model inputs.
+
+![Monthly average price trend of Tomato Big (Nepali)](screenshots/eda_price_trend.png)
+
 ## Methodology
 
 1. **Data preparation and EDA** (`01_Data_Preparation_EDA.ipynb`): loading, unit and date checks, merging the two datasets, validation and exploratory analysis.
