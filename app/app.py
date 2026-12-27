@@ -86,15 +86,44 @@ def forecast_next_days(model_name, models, commodity, unit, prices, last_date, d
 
 
 # ---------------- Page ----------------
+st.set_page_config(
+    page_title="Kalimati Market Price Prediction",
+    layout="wide"
+)
+
 st.title("Kalimati Market Price Prediction")
+st.caption("Seven-day vegetable and fruit price forecasting")
 
 models = load_models()
 history = load_history()
 
-commodity = st.selectbox("Select a commodity", sorted(history["Commodity"].unique()))
+# ---------------- Sidebar ----------------
+st.sidebar.title("Forecast Settings")
 
-model_choice = st.selectbox("Select Forecasting Model", MODEL_OPTIONS, index=1)
+commodity = st.sidebar.selectbox(
+    "Select a commodity",
+    sorted(history["Commodity"].unique())
+)
 
+model_choice = st.sidebar.selectbox(
+    "Select Forecasting Model",
+    MODEL_OPTIONS,
+    index=1
+)
+
+commodity_history = history[
+    history["Commodity"] == commodity
+].sort_values("Date")
+
+last_date = commodity_history["Date"].max()
+unit = commodity_history["Unit"].iloc[0]
+dataset_end = history["Date"].max()
+
+st.sidebar.divider()
+st.sidebar.write(f"**Unit:** {unit}")
+st.sidebar.write(f"**Last recorded date:** {last_date.date()}")
+
+# ---------------- Main Area ----------------
 if model_choice != NAIVE and model_choice not in models:
     st.error(
         f"The saved file for '{model_choice}' was not found in the models folder. "
@@ -102,33 +131,33 @@ if model_choice != NAIVE and model_choice not in models:
     )
     st.stop()
 
-commodity_history = history[history["Commodity"] == commodity].sort_values("Date")
-last_date = commodity_history["Date"].max()
-unit = commodity_history["Unit"].iloc[0]
-dataset_end = history["Date"].max()
-
-st.write(f"**Unit:** {unit}   |   **Last recorded date:** {last_date.date()}")
-
-st.subheader("Latest recorded prices")
-latest = commodity_history.tail(7)[["Date", "Average"]].copy()
-latest["Date"] = latest["Date"].dt.date
-st.dataframe(latest, hide_index=True)
-
 if (dataset_end - last_date).days > 7:
     st.warning(
-        f"No forecast is shown for this commodity. Its last record is {last_date.date()}, "
-        f"which is more than 7 days before the end of the dataset ({dataset_end.date()}). "
-        "The forecast was only tested on commodities with recent records."
+        f"No forecast is shown for this commodity. Its last record is "
+        f"{last_date.date()}, which is more than 7 days before the end "
+        f"of the dataset ({dataset_end.date()})."
     )
     st.stop()
 
-st.subheader("Predicted prices for the next 7 days")
+# Latest recorded prices
+st.subheader("Latest Recorded Prices")
+
+latest = commodity_history.tail(7)[["Date", "Average"]].copy()
+latest["Date"] = latest["Date"].dt.date
+
+st.dataframe(latest, hide_index=True, use_container_width=True)
+
+# Forecast
+st.subheader("Predicted Prices for the Next 7 Days")
 st.write(f"**Selected model:** {model_choice}")
+
 st.caption(
-    f"Forecast starts the day after the last recorded date ({last_date.date()})."
+    f"Forecast starts the day after the last recorded date "
+    f"({last_date.date()})."
 )
 
 prices = commodity_history["Average"].tolist()
+
 forecast_raw = forecast_next_days(
     model_choice, models, commodity, unit, prices, last_date
 )
@@ -136,31 +165,50 @@ forecast_raw = forecast_next_days(
 forecast = forecast_raw.copy()
 forecast["Day"] = forecast["Date"].dt.day_name()
 forecast["Date"] = forecast["Date"].dt.date
+
 forecast = forecast.rename(
     columns={"Predicted_Average": f"Predicted price (per {unit})"}
 )
 
 st.dataframe(
-    forecast[["Date", "Day", f"Predicted price (per {unit})"]], hide_index=True
+    forecast[["Date", "Day", f"Predicted price (per {unit})"]],
+    hide_index=True,
+    use_container_width=True
 )
 
-st.subheader(f"Recorded and predicted prices - {model_choice}")
-recorded = commodity_history.tail(14).set_index("Date")["Average"].rename("Recorded")
-predicted = forecast_raw.set_index("Date")["Predicted_Average"].rename("Predicted")
+# Chart
+st.subheader(f"Recorded and Predicted Prices - {model_choice}")
+
+recorded = (
+    commodity_history.tail(14)
+    .set_index("Date")["Average"]
+    .rename("Recorded")
+)
+
+predicted = (
+    forecast_raw.set_index("Date")["Predicted_Average"]
+    .rename("Predicted")
+)
+
 predicted.loc[last_date] = recorded.iloc[-1]
 
-chart_df = pd.concat([recorded, predicted.sort_index()], axis=1)
-st.line_chart(chart_df)
+chart_df = pd.concat(
+    [recorded, predicted.sort_index()],
+    axis=1
+)
 
+st.line_chart(chart_df, use_container_width=True)
+
+# Explanation
 if model_choice == NAIVE:
     st.info(
         "The Naive Baseline repeats the latest recorded price for all seven days. "
-        "It is a simple reference, not a trained model. Actual prices may differ, "
-        "especially when market conditions change suddenly."
+        "It is a simple reference, not a trained model. Actual prices may differ."
     )
 else:
     st.info(
-        f"These forecasts are estimates produced by the selected model ({model_choice}), trained on "
-        "historical Kalimati market prices. Actual prices may differ, especially when "
-        "market conditions change suddenly."
+        f"These forecasts are estimates produced by {model_choice}, trained "
+        "on historical Kalimati market prices. Actual prices may differ, "
+        "especially when market conditions change suddenly."
     )
+    
