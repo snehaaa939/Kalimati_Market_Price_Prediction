@@ -1,9 +1,8 @@
-pandas
-numpy
-matplotlib
-seaborn
-scikit-learn
-joblib
-streamlit
-jupyter
-ipykernel
+pandas==2.3.3
+numpy==2.4.1
+matplotlib==3.10.8
+seaborn==0.13.2
+scikit-learn==1.8.0
+joblib==1.5.3
+streamlit==1.61.1
+ipykernel==7.3.0
