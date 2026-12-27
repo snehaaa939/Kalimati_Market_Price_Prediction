@@ -115,7 +115,7 @@ The app (`app/app.py`):
 All three models forecast recursively, using the previous predicted price to build the next day's features. Predicted prices are never allowed to be negative. If a commodity's last record is more than 7 days before the end of the dataset, the app shows its latest prices and a message, but no forecast.
 
 ## How to Run
-
+The project was developed and tested with Python 3.14.2 on Windows.
 ```bash
 git clone https://github.com/snehaaa939/Kalimati_Market_Price_Prediction.git
 cd Kalimati_Market_Price_Prediction
