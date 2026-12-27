@@ -1,12 +1,17 @@
 # Kalimati Market Price Prediction
 
-A machine learning project that predicts the daily average market price of fruits and vegetables at the Kalimati Market (Kathmandu, Nepal) for the **next seven days**. The final model is saved with joblib and used in a Streamlit web application, where a user selects a commodity and sees its predicted daily prices.
+The main objective of this project is to analyze historical fruit and vegetable price data from the Kalimati Market (Kathmandu, Nepal) and build a machine learning system that predicts the daily average price of each commodity for the next seven days. The forecasts are evaluated on past dates and compared with a simple baseline. They are made available through an interactive Streamlit web application, where users can select a commodity and a forecasting model, and view the predicted prices for the next seven days.
 
 ## App Preview
 
-| Forecast for a commodity | Commodity without a recent record |
-|---|---|
-| ![Forecast page](screenshots/app_forecast.png) | ![No forecast page](screenshots/app_no_forecast.png) |
+### Forecast table for a commodity
+![Forecast page](screenshots/app_forecast.png)
+
+### Choosing the forecasting model, with the forecast chart
+![Model selector and chart](screenshots/app_model_selector.png)
+
+### Commodity without a recent record
+![No forecast page](screenshots/app_no_forecast.png)
 
 ## Project Objective
 
@@ -15,7 +20,7 @@ Build a regression model that predicts the daily average price (`Average`) of ea
 - One global regression model is used for all commodities.
 - `Commodity` and `Unit` (Kg, Dozen, Piece) are model features. Prices in different units are never treated as equivalent.
 - Seven separate daily prices are predicted, not one weekly average.
-- Forecasts are generated **recursively**: each predicted price is added to the history before predicting the next day. No future actual prices are used.
+- Forecasts are generated **recursively**: each predicted price is added to the history before the next day is predicted. No future actual prices are used.
 
 ## Dataset
 
@@ -49,7 +54,7 @@ Combined dataset: 280,939 rows, 136 commodities, from 2013-06-16 to 2023-09-28.
 
    `Minimum` and `Maximum` are not used, because they are not available for future dates. Lag features use previous *available* records, not necessarily previous calendar days.
 3. **Chronological split** (no shuffling): training 2013-06-26 to 2021-10-01 (208,548 rows), testing 2021-10-02 to 2023-09-28 (71,304 rows).
-4. **Models:** Naive Baseline (previous price), Linear Regression, Random Forest (100 trees) and Decision Tree (`max_depth=12`, `min_samples_leaf=20`). The Decision Tree was also trained to predict the *price change* from the previous price.
+4. **Models:** Naive Baseline (previous price), Linear Regression, Random Forest (100 trees) and Decision Tree (`max_depth=12`, `min_samples_leaf=20`). The Decision Tree was also trained to predict the *price change* from the previous price (the "change model").
 5. **Evaluation:** overall metrics, per-commodity MAE, percentage error, and a recursive seven-day backtest on past dates.
 
 ## Results
@@ -68,40 +73,40 @@ Combined dataset: 280,939 rows, 136 commodities, from 2013-06-16 to 2023-09-28.
 
 ### Seven-day recursive forecast (backtest)
 
-Forecasts were made from 8 past cutoff dates (every three months from 2021-12-31 to 2023-09-20), using only records available up to each cutoff. The corrected backtest produced **5,346 evaluation rows** across 8 cutoff dates and 7 forecast horizons.
+Forecasts were made from 8 past cutoff dates (every three months from 2021-12-31 to 2023-09-20), using only records available up to each cutoff. The corrected backtest produced **5,346 evaluation rows** across 8 cutoff dates and 7 forecast horizons. Values are the mean absolute error (MAE) in rupees.
 
 | Forecast day | Naive | Linear Regression | Decision Tree (change) |
 |---|---:|---:|---:|
-| Day 1 | 6.17 | 6.51 | 6.63 |
-| Day 2 | 9.05 | 9.17 | 9.53 |
-| Day 3 | 10.97 | 10.98 | 11.44 |
-| Day 4 | 11.74 | 12.10 | 12.39 |
-| Day 5 | 12.32 | 12.74 | 12.88 |
-| Day 6 | 14.17 | 14.35 | 14.61 |
-| Day 7 | 16.38 | 16.79 | 16.70 |
-| **Overall MAE** | **11.47** | **11.74** | **11.96** |
+| Day 1 | 6.22 | 6.59 | 6.64 |
+| Day 2 | 9.07 | 9.26 | 9.53 |
+| Day 3 | 11.15 | 11.25 | 11.63 |
+| Day 4 | 11.75 | 12.17 | 12.38 |
+| Day 5 | 12.28 | 12.66 | 12.88 |
+| Day 6 | 14.15 | 14.35 | 14.64 |
+| Day 7 | 16.41 | 16.78 | 16.73 |
+| **Overall MAE** | **11.50** | **11.79** | **11.99** |
 
 ### Final model
 
-**Linear Regression** was selected because it had the lowest seven-day error of the trained models, the best RMSE and R² in the one-step evaluation, and it is simple, fast and easy to explain. For the final model, the same pipeline was refitted on all 279,852 available rows and saved as `models/final_linear_regression.joblib`.
+**Linear Regression** was selected as the final model because it had the lowest seven-day error of the trained models, the best RMSE and R² in the one-step evaluation, and it is simple, fast and easy to explain. It is the default model in the app.
 
-## Limitations
-
-- No trained model clearly beat the simple Naive Baseline (previous price) in these tests. The models are close to the baseline, and the baseline gives a flat line for seven days, which is why a trained model is used in the app.
-- Forecast error grows with distance: about Rs 6.5 on day 1 and about Rs 17 on day 7 on average.
-- Sudden price changes (shocks, festivals, weather, supply problems) cannot be predicted, because the model uses only past prices and calendar features.
-- The dataset ends on 2023-09-28, so forecasts cover the seven days after a commodity's last recorded date, not the days after today.
-- The forecast was tested only on commodities with a recent record. The app therefore shows no forecast when a commodity's last record is more than 7 days before the end of the dataset (36 of the 136 commodities).
-- Error values in rupees are dominated by high-priced commodities.
+The evaluation results above come from models trained only on data before 2021-10-02. For the app, Linear Regression and the Decision Tree (change model) were refitted on all 279,852 available rows with the same settings, and saved as `models/final_linear_regression.joblib` and `models/final_decision_tree_change.joblib`.
 
 ## Streamlit Application
 
 The app (`app/app.py`):
-1. loads the saved model and the cleaned price history;
+
+1. loads the saved models and the cleaned price history;
 2. lets the user select a commodity;
-3. shows the unit, the last recorded date and the latest recorded prices;
-4. shows the predicted prices for the next seven days in a table and a chart;
-5. shows a note about the expected accuracy.
+3. lets the user select the forecasting model:
+   - **Naive Baseline (Previous Price):** repeats the latest recorded price for all seven days;
+   - **Linear Regression** (default): predicts the price directly;
+   - **Decision Tree (Change Model):** predicts the change from the previous price and adds it to the previous price;
+4. shows the unit, the last recorded date and the latest recorded prices;
+5. shows the predicted prices for the next seven days in a table and a chart, with the selected model's name;
+6. shows a note that the forecasts are estimates.
+
+All three models forecast recursively, using the previous predicted price to build the next day's features. Predicted prices are never allowed to be negative. If a commodity's last record is more than 7 days before the end of the dataset, the app shows its latest prices and a message, but no forecast.
 
 ## How to Run
 
@@ -123,12 +128,13 @@ To reproduce the analysis, open the notebooks in `notebooks/` in order (`01_...`
 ```
 Kalimati_Market_Price_Prediction/
 ├── app/
-│   └── app.py                      # Streamlit application
+│   └── app.py                              # Streamlit application
 ├── data/
-│   ├── raw/                        # Original datasets
-│   └── processed/                  # Prepared and cleaned data
+│   ├── raw/                                # Original datasets
+│   └── processed/                          # Prepared and cleaned data
 ├── models/
-│   └── final_linear_regression.joblib
+│   ├── final_linear_regression.joblib
+│   └── final_decision_tree_change.joblib
 ├── notebooks/
 │   ├── 01_Data_Preparation_EDA.ipynb
 │   └── 02_Machine_Learning.ipynb
@@ -136,6 +142,15 @@ Kalimati_Market_Price_Prediction/
 ├── requirements.txt
 └── README.md
 ```
+
+## Limitations
+
+- No trained model clearly beat the simple Naive Baseline (previous price) in these tests. The models are close to the baseline, and the baseline gives a flat line for seven days, which is why trained models are offered in the app.
+- Forecast error grows with distance: in the backtest, Linear Regression had an average error of about Rs 6.6 on day 1 and about Rs 17 on day 7.
+- Sudden price changes (shocks, festivals, weather, supply problems) cannot be predicted, because the models use only past prices and calendar features.
+- The dataset ends on 2023-09-28, so forecasts cover the seven days after a commodity's last recorded date, not the days after today.
+- The forecast was tested only on commodities with a recent record, so the app shows no forecast when a commodity's last record is more than 7 days before the end of the dataset (36 of the 136 commodities).
+- Error values in rupees are dominated by high-priced commodities.
 
 ## Technologies
 
